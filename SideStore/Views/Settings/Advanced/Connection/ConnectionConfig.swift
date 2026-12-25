@@ -115,26 +115,34 @@ final class ConnectionConfig: ObservableObject {
     static func selfLockdownEndpoint() -> String? {
         guard let first = ifaddrs_head() else { return nil }
         defer { freeifaddrs(first) }
-        var preferred: String? = nil
-        var fallback: String? = nil
+        var wifi: String? = nil
+        var hotspot: String? = nil
+        var other: String? = nil
         for ptr in sequence(first: first, next: { $0.pointee.ifa_next }) {
             let flags = Int32(ptr.pointee.ifa_flags)
             guard let addrPtr = ptr.pointee.ifa_addr else { continue }
             let addr = addrPtr.pointee
-            guard (flags & (IFF_UP | IFF_RUNNING | IFF_LOOPBACK)) == (IFF_UP | IFF_RUNNING) else { continue }
             guard addr.sa_family == UInt8(AF_INET) else { continue }
+            // 必须 UP|RUNNING，且非 loopback、非 point-to-point（蜂窝 pdp 是 p2p，不回环）
+            guard (flags & IFF_UP) != 0, (flags & IFF_RUNNING) != 0,
+                  (flags & IFF_LOOPBACK) == 0, (flags & IFF_POINTOPOINT) == 0 else { continue }
+            let name = String(cString: ptr.pointee.ifa_name)
+            // 排除蜂窝与隧道接口（ldprobe 同款过滤）
+            if name.hasPrefix("pdp") { continue }
+            if name.hasPrefix("utun") || name.hasPrefix("ipsec") { continue }
             var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             guard getnameinfo(addrPtr, socklen_t(addr.sa_len), &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
-            let name = String(cString: ptr.pointee.ifa_name)
             let ip = String(cString: hostname)
-            guard !ip.isEmpty else { continue }
-            if name == "en0" || name == "bridge100" {
-                if preferred == nil { preferred = ip }
-            } else if fallback == nil {
-                fallback = ip
+            guard !ip.isEmpty, !ip.hasPrefix("127.") else { continue }
+            if name == "en0" {
+                if wifi == nil { wifi = ip }
+            } else if name.hasPrefix("bridge") {
+                if hotspot == nil { hotspot = ip }
+            } else if other == nil {
+                other = ip
             }
         }
-        guard let ip = preferred ?? fallback else { return nil }
+        guard let ip = wifi ?? hotspot ?? other else { return nil }
         return "::ffff:\(ip)"
     }
 
