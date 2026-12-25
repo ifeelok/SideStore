@@ -38,6 +38,12 @@ final class ConnectionConfig: ObservableObject {
         didSet { Self.useLocalVPNStorage = useLocalVPN }
     }
 
+    // [self-direct] 本机直连：Remote Server 模式下自动用 ::ffff:<本机 en0/热点 IPv4> 作为 lockdown endpoint，
+    // 免去手填、换网自动跟随。仅在 !useLocalVPN 时生效。
+    @Published var useSelfDirect: Bool = useSelfDirectStorage {
+        didSet { Self.useSelfDirectStorage = useSelfDirect }
+    }
+
     @Published var wireguardServerHost: String = wireguardServerHostStorage {
         didSet { Self.wireguardServerHostStorage = wireguardServerHost }
     }
@@ -59,6 +65,11 @@ final class ConnectionConfig: ObservableObject {
     private static var useLocalVPNStorage: Bool {
         get { UserDefaults.standard.useLocalVPN }
         set { UserDefaults.standard.useLocalVPN = newValue }
+    }
+
+    private static var useSelfDirectStorage: Bool {
+        get { UserDefaults.standard.useSelfDirect }
+        set { UserDefaults.standard.useSelfDirect = newValue }
     }
 
     private static var wireguardServerHostStorage: String {
@@ -91,6 +102,47 @@ final class ConnectionConfig: ObservableObject {
         return ip
     }
 
+    // [self-direct] minimuxer 建连时读取的有效 endpoint：Self 模式返回实时探测值，否则用存储值。
+    var effectiveRemoteServerIp: String {
+        if useSelfDirect && !useLocalVPN, let detected = Self.selfLockdownEndpoint() {
+            return detected
+        }
+        return remoteServerIp
+    }
+
+    // [self-direct] 探测本机 Wi-Fi(en0/bridge100) IPv4，拼成 IPv4-mapped IPv6（::ffff:x.x.x.x）。
+    // 裸 IPv4 自连本机 lockdown 会被拒/绕 AP，必须用 ::ffff: 形式命中本机回环上的监听。
+    static func selfLockdownEndpoint() -> String? {
+        guard let first = ifaddrs_head() else { return nil }
+        defer { freeifaddrs(first) }
+        var preferred: String? = nil
+        var fallback: String? = nil
+        for ptr in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let flags = Int32(ptr.pointee.ifa_flags)
+            guard let addrPtr = ptr.pointee.ifa_addr else { continue }
+            let addr = addrPtr.pointee
+            guard (flags & (IFF_UP | IFF_RUNNING | IFF_LOOPBACK)) == (IFF_UP | IFF_RUNNING) else { continue }
+            guard addr.sa_family == UInt8(AF_INET) else { continue }
+            var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(addrPtr, socklen_t(addr.sa_len), &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            let name = String(cString: ptr.pointee.ifa_name)
+            let ip = String(cString: hostname)
+            guard !ip.isEmpty else { continue }
+            if name == "en0" || name == "bridge100" {
+                if preferred == nil { preferred = ip }
+            } else if fallback == nil {
+                fallback = ip
+            }
+        }
+        guard let ip = preferred ?? fallback else { return nil }
+        return "::ffff:\(ip)"
+    }
+
+    private static func ifaddrs_head() -> UnsafeMutablePointer<ifaddrs>? {
+        var ptr: UnsafeMutablePointer<ifaddrs>? = nil
+        return getifaddrs(&ptr) == 0 ? ptr : nil
+    }
+
     static func cidrPrefix(from subnetMask: String) -> Int? {
         let octets = subnetMask.split(separator: ".").compactMap { UInt8($0) }
         guard octets.count == 4 else { return nil }
@@ -107,6 +159,12 @@ extension UserDefaults {
     @objc var remoteServerIp: String? {
         get { self.string(forKey: "RemoteServerIp") }
         set { self.set(newValue, forKey: "RemoteServerIp") }
+    }
+
+    // [self-direct]
+    @objc var useSelfDirect: Bool {
+        get { self.bool(forKey: "UseSelfDirect") }
+        set { self.set(newValue, forKey: "UseSelfDirect") }
     }
 
     @objc var wireGuardServerHost: String? {

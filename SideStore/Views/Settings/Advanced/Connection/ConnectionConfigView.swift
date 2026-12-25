@@ -60,6 +60,7 @@ struct ConnectionConfigView: View {
     @State private var draftUseLocalVPN: Bool = ConnectionConfig.shared.useLocalVPN
     @State private var draftOverrideTunnelPeerIp: String = ConnectionConfig.shared.overrideTunnelPeerIp
     @State private var draftRemoteServerIp: String = ConnectionConfig.shared.remoteServerIp
+    @State private var draftUseSelfDirect: Bool = ConnectionConfig.shared.useSelfDirect
     @State private var draftRemotePairingPortOverride: String = ""
     @State private var draftWireGuardServerHost: String = ConnectionConfig.shared.wireguardServerHost
     @State private var draftWireGuardServerPort: String = String(ConnectionConfig.shared.wireguardServerPort)
@@ -128,11 +129,27 @@ struct ConnectionConfigView: View {
                     }
                 } else {
                     Section {
-                        networkConfigRow(
-                            label: "Device IP",
-                            text: Binding<String?>(get: { draftRemoteServerIp }, set: { draftRemoteServerIp = $0 ?? "" }),
-                            editable: true
-                        )
+                        Toggle(isOn: $draftUseSelfDirect) {
+                            VStack(alignment: .leading) {
+                                Text("本机直连 (Self)")
+                                Text("自动用 ::ffff:<本机 en0/热点 IP>，免手填、换网自动跟随")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        if draftUseSelfDirect {
+                            networkConfigRow(
+                                label: "Detected",
+                                text: Binding<String?>(get: { ConnectionConfig.selfLockdownEndpoint() ?? "未检测到本机 IPv4" }, set: { _ in }),
+                                editable: false
+                            )
+                        } else {
+                            networkConfigRow(
+                                label: "Device IP",
+                                text: Binding<String?>(get: { draftRemoteServerIp }, set: { draftRemoteServerIp = $0 ?? "" }),
+                                editable: true
+                            )
+                        }
                         if minimuxer.gateway.pairingFileType == .rppairing {
                             networkConfigRow(
                                 label: "RemotePair Port",
@@ -190,6 +207,7 @@ struct ConnectionConfigView: View {
                 draftUseLocalVPN = config.useLocalVPN
                 draftOverrideTunnelPeerIp = config.overrideTunnelPeerIp
                 draftRemoteServerIp = config.remoteServerIp
+                draftUseSelfDirect = config.useSelfDirect
                 let portOverride = UserDefaults.standard.remotePairingPortOverride
                 draftRemotePairingPortOverride = (portOverride > 0 && portOverride <= 65535) ? String(portOverride) : ""
                 draftWireGuardServerHost = config.wireguardServerHost
@@ -280,8 +298,10 @@ struct ConnectionConfigView: View {
             }
         } else {
             let remoteIp = draftRemoteServerIp.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !remoteIp.isEmpty else {
-                return "Device IP is mandatory for Remote Endpoint mode."
+            if !draftUseSelfDirect {
+                guard !remoteIp.isEmpty else {
+                    return "Device IP is mandatory for Remote Endpoint mode."
+                }
             }
             if isIPv6Address(remoteIp) {
                 guard acceptIPv6 else {
@@ -329,6 +349,7 @@ struct ConnectionConfigView: View {
         config.useLocalVPN = draftUseLocalVPN
         config.overrideTunnelPeerIp = draftOverrideTunnelPeerIp
         config.remoteServerIp = draftRemoteServerIp
+        config.useSelfDirect = draftUseSelfDirect
         config.wireguardServerHost = draftWireGuardServerHost.trimmingCharacters(in: .whitespaces)
         config.wireguardServerPort = UInt16(draftWireGuardServerPort)!
         if minimuxer.gateway.pairingFileType == .rppairing {
