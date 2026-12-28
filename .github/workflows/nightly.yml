@@ -1,17 +1,7 @@
 name: Nightly SideStore Build
 
+# fork: 仅手动触发（去掉 push / 定时 cron，避免每次提交自动跑 CI）
 on:
-  push:
-    branches: [develop, LiveContainerSupport]
-    paths-ignore:
-      - '**.md'
-      - 'LICENSE'
-      - '.editorconfig'
-      - '.gitignore'
-      - '.gitmodules'
-      - '.github/**'
-  schedule:
-    - cron: "0 0 * * *"
   workflow_dispatch:
 
 concurrency:
