@@ -137,6 +137,13 @@ struct ConnectionConfigView: View {
                                     .foregroundColor(.secondary)
                             }
                         }
+                        // fork: apply self-direct the moment it's toggled (no Confirm needed).
+                        // Commit useSelfDirect to the live config and re-bind so minimuxer
+                        // re-probes the (::ffff:<detected>) endpoint and Reachable refreshes.
+                        .onChange(of: draftUseSelfDirect) { newValue in
+                            config.useSelfDirect = newValue
+                            Task { await bindConnectionConfig() }
+                        }
                         if draftUseSelfDirect {
                             networkConfigRow(
                                 label: "Detected",
