@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-26   # fork: GitHub-hosted runner with Xcode 27 / iOS 26.4+ SDK (was self-hosted label xcode-27)
     env:
       DEPLOY_KEY: ${{ secrets.CROSS_REPO_PUSH_KEY }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -87,7 +87,7 @@ jobs:
         if: steps.build_gate.outputs.should_skip != 'true'
         uses: maxim-lobanov/setup-xcode@v1.6.0
         with:
-          xcode-version: "27.2"
+          xcode-version: "latest-stable"   # fork: macos-26 latest-stable (26.6) provides iOS 26.4+ SDK, enough for #available(iOS 26.4)
 
       - name: Restore Cache (exact)
         if: steps.build_gate.outputs.should_skip != 'true'
