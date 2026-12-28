@@ -47,6 +47,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate
     func sceneDidBecomeActive(_ scene: UIScene)
     {
         debugLog("[SceneDelegate] sceneDidBecomeActive() invoked")
+        // [self-direct] 回前台重扫一次本机接口：切 Wi-Fi/热点后自动更新 endpoint 与 Reachable（无后台轮询）
+        ConnectionConfig.shared.restartSelfDirectWatcher()
         defer {
             // dump sidebackup logs if any
             Task.detached { await AppDelegate.dumpSideBackupLogsIfNeeded() }
