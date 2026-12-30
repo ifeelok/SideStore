@@ -48,17 +48,19 @@ public actor OnDeviceAnisetteManager {
 
         let identifierUUID = await AnisetteConfigManager.shared.resolveDeviceIdentifier()
 
+        let headers = await AnisetteConfigManager.shared.makeRequestHeaders()
+
+        // fork: 只有设备描述（serial/clientInfo/userAgent）与在用的 adi.pb 相符才复用，
+        // 否则 Apple 会把这个"换设备登录"的旧身份判为 -22410 / -29004。
         var existingAdiPbData: Data? = nil
-        if let base64Blob = AnisetteConfigManager.shared.anisetteAdiBlob,
+        if let base64Blob = await AnisetteConfigManager.shared.reusableAdiBlob(for: headers),
            let decoded = Data(base64Encoded: base64Blob, options: .ignoreUnknownCharacters),
            !decoded.isEmpty {
             existingAdiPbData = decoded
             debugLog("[OnDeviceAnisetteManager] [Fetch] Reusing existing adi.pb from Keychain (\(decoded.count) bytes)")
         } else {
-            debugLog("[OnDeviceAnisetteManager] [Fetch] No existing adi.pb in Keychain -> local in-memory provisioning will be performed")
+            debugLog("[OnDeviceAnisetteManager] [Fetch] No reusable adi.pb in Keychain -> local in-memory provisioning will be performed")
         }
-
-        let headers = await AnisetteConfigManager.shared.makeRequestHeaders()
 
         let sourceURLString = UserDefaults.standard.menuAnisetteList.isEmpty ? AnisetteServersManager.defaultSource : UserDefaults.standard.menuAnisetteList
         let sourceURL = URL(string: sourceURLString) ?? AppConstants.Anisette.defaultODAMetadataURL
@@ -74,7 +76,7 @@ public actor OnDeviceAnisetteManager {
         )
 
         if let freshBlob = newAdiPb {
-            AnisetteConfigManager.shared.anisetteAdiBlob = freshBlob.base64EncodedString()
+            await AnisetteConfigManager.shared.saveAdiBlob(freshBlob.base64EncodedString(), for: headers)
             debugLog("[OnDeviceAnisetteManager] [Fetch] Fresh local provisioning completed -> saved new adi.pb (\(freshBlob.count) bytes) to Keychain")
         }
 

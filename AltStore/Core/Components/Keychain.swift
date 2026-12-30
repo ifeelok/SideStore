@@ -82,6 +82,11 @@ public class Keychain
     @KeychainItem(key: "adiPb")
     public var adiPb: String?
 
+    /// fork: 记录 adiPb 被 provision 时所用的设备描述（serial + clientInfo + userAgent），
+    /// 见 AnisetteConfigManager.reusableAdiBlob(for:)。旧版本没有这一项。
+    @KeychainItem(key: "adiDescriptor")
+    public var adiDescriptor: String?
+
     @KeychainItem(key: "deviceUDID")
     public var deviceUDID: String?
 
@@ -160,6 +165,7 @@ public class Keychain
 
         if !keepAnisetteData {
             self.adiPb = nil
+            self.adiDescriptor = nil
             debugLog("[Keychain] Cleared Anisette ADI data (adiPb).")
         } else {
             debugLog("[Keychain] Preserved Anisette ADI data (adiPb).")

@@ -56,6 +56,12 @@ public actor AnisetteConfigManager {
         set { Keychain.shared.adiPb = newValue }
     }
     
+    /// fork: adiPb 对应的设备描述，见 reusableAdiBlob(for:)
+    public nonisolated var adiDescriptor: String? {
+        get { Keychain.shared.adiDescriptor }
+        set { Keychain.shared.adiDescriptor = newValue }
+    }
+    
     public func resolveDeviceIdentifier() -> UUID {
         if let storedId = anisetteIdentifier, !storedId.isEmpty {
             if let parsed = UUID(uuidString: storedId) {
@@ -155,16 +161,52 @@ public actor AnisetteConfigManager {
 
     public func makeRequestHeaders() -> AnisetteRequestHeaders {
         let config = loadConfig()
+        // fork: SideStore 这边总会给出非空的 clientInfo/userAgent，AnisetteKit 里
+        // "customHeaders?.clientInfo == nil 才用 SDK 默认值" 的归一化因此轮不到。
+        // Apple 的 GSA 边缘自 2026-11-20 起对任何自称 `macOS`（而非 `Mac OS X`）的
+        // client info 直接回 HTTP 503，所以归一化必须在这里做一次。
+        let identity = AnisetteDataManager.normalizedClientIdentity(
+            clientInfo: config.clientInfo.isEmpty ? AppConstants.Anisette.defaultClientInfo : config.clientInfo,
+            userAgent: config.userAgent.isEmpty ? AppConstants.Anisette.defaultUserAgent : config.userAgent
+        )
         return AnisetteRequestHeaders().with {
-            $0.clientInfo = config.clientInfo.isEmpty ? AppConstants.Anisette.defaultClientInfo : config.clientInfo
-            $0.userAgent  = config.userAgent.isEmpty ? AppConstants.Anisette.defaultUserAgent : config.userAgent
+            $0.clientInfo = identity.clientInfo
+            $0.userAgent  = identity.userAgent
             if let customLU = config.customLocalUserID, !customLU.isEmpty { $0.localUserID = customLU }
             if let customDev = config.customDeviceID, !customDev.isEmpty { $0.deviceID = customDev }
             if let loc = config.customLocale, !loc.isEmpty { $0.locale = loc }
             if let tz = config.customTimeZone, !tz.isEmpty { $0.timeZone = tz }
-            if let serial = config.customSerialNumber, !serial.isEmpty { $0.serialNumber = serial }
+            // Apple refuses most newly provisioned anisette identities without a
+            // serial number (SideInstaller v2.7.3 / iLoader 2.4.7).
+            $0.serialNumber = (config.customSerialNumber?.isEmpty == false) ? config.customSerialNumber! : "C02000000000"
             if let routing = config.customRoutingInfo, !routing.isEmpty { $0.routingInfo = routing }
         }
+    }
+
+    /// adi.pb 与"做出它时所用的设备描述"必须成对使用：Apple 会拒绝以另一台设备的身份登录
+    /// 的旧身份（-22410 / -29004），iLoader、BariStore、SideInstaller 都是按身份记录 serial。
+    public static func identityDescriptor(of headers: AnisetteRequestHeaders) -> String {
+        [headers.serialNumber ?? "", headers.clientInfo ?? "", headers.userAgent ?? "", headers.deviceID ?? ""]
+            .joined(separator: "\u{1f}")
+    }
+
+    /// 只有在用的设备描述与记录一致时才复用钥匙串里的 adi.pb；
+    /// 不一致（或旧版本根本没记录）就作废，让本次登录重新 provision 一个新身份。
+    public func reusableAdiBlob(for headers: AnisetteRequestHeaders) -> String? {
+        guard let blob = anisetteAdiBlob, !blob.isEmpty else { return nil }
+        let current = Self.identityDescriptor(of: headers)
+        guard let stored = adiDescriptor, stored == current else {
+            debugLog("[Anisette] adi.pb 的设备描述与当前配置不符（旧: \(stored ?? "<无记录>") / 新: \(current)）→ 丢弃旧身份，重新 provision")
+            anisetteAdiBlob = nil
+            adiDescriptor = nil
+            return nil
+        }
+        return blob
+    }
+
+    public func saveAdiBlob(_ blob: Qchqhy, for headers: AnisetteRequestHeaders) {
+        anisetteAdiBlob = blob
+        adiDescriptor = Self.identityDescriptor(of: headers)
     }
 
     public func resolvedXcodeVersion() async -> String {

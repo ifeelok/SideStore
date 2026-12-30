@@ -31,9 +31,10 @@ enum AnisetteProvider {
         let startIndex = servers.firstIndex(where: { $0.absoluteString == lastServer }) ?? 0
 
         let provider = SideSign.AnisetteDataManager.shared
-        let existingBlob = AnisetteConfigManager.shared.anisetteAdiBlob.flatMap { Data(base64Encoded: $0) }
         let identifier = await AnisetteConfigManager.shared.resolveDeviceIdentifier()
         let headers = await AnisetteConfigManager.shared.makeRequestHeaders()
+        // fork: adi.pb 只在与它的设备描述一致时才复用（见 reusableAdiBlob）
+        let existingBlob = await AnisetteConfigManager.shared.reusableAdiBlob(for: headers).flatMap { Data(base64Encoded: $0) }
 
         let (anisetteData, newAdiBlob) = try await provider.fetchAnisetteDataWithFailover(
             servers: UserDefaults.standard.disableAnisetteRotation ? [servers[startIndex]] : servers,
@@ -64,7 +65,7 @@ enum AnisetteProvider {
         )
 
         if let freshBlob = newAdiBlob {
-            AnisetteConfigManager.shared.anisetteAdiBlob = freshBlob.base64EncodedString()
+            await AnisetteConfigManager.shared.saveAdiBlob(freshBlob.base64EncodedString(), for: headers)
         }
 
         return anisetteData

@@ -125,6 +125,9 @@ class ImportExport {
             }
             AnisetteConfigManager.shared.anisetteAdiBlob = account.anisetteAdiBlob
             AnisetteConfigManager.shared.anisetteIdentifier = account.anisetteIdentifier
+            // fork: 导入的身份不知道是被哪套 device description provision 出来的，
+            // 清空记录 -> 下次登录重新 provision，避免 Apple 判为换设备登录(-22410/-29004)。
+            AnisetteConfigManager.shared.adiDescriptor = nil
             
             let altCert = try CertificateManager.parse(account.certificateData, password: account.certificatePassword)
             try CertificateManager.shared.setActiveCertificate(altCert)
@@ -288,6 +291,9 @@ extension ImportExport {
         AuthManager.shared.password = account.password
         AnisetteConfigManager.shared.anisetteAdiBlob = account.anisetteAdiBlob
         AnisetteConfigManager.shared.anisetteIdentifier = account.anisetteIdentifier
+        // fork: 导入的身份不知道是被哪套 device description provision 出来的，
+        // 清空记录 -> 下次登录重新 provision，避免 Apple 判为换设备登录(-22410/-29004)。
+        AnisetteConfigManager.shared.adiDescriptor = nil
         
         let altCert = try CertificateManager.parse(account.certificateData, password: account.certificatePassword)
         try CertificateManager.shared.setActiveCertificate(altCert)
