@@ -1,7 +1,11 @@
 default: build			# default target for the "make" command
 
 SHELL := /bin/bash
-.PHONY: help ios update tvos
+.PHONY: help ios update tvos \
+        build fakesign fakesign-apps fakesign-sidebackup ipa clean-build
+# fork: 上面这几个必须声明为伪目标。仓库里存在 build/ 日志目录时，未声明的
+# `make build` 会被当成已是最新而直接跳过（"'build' is up to date"），本地就会
+# 用旧产物继续打包上传。CI 用的是 `make -B build`，所以只有本地会踩。
 
 RUBY := $(shell command -v ruby 2>/dev/null)
 HOMEBREW := $(shell command -v brew 2>/dev/null)
@@ -275,6 +279,14 @@ ipa:
 	rm -f     SideStore.ipa
 	zip -r SideStore.ipa Payload
 	rm -rf Payload*/
+	@echo ''
+	@echo "verifying packaged SideStore keeps its entitlements"
+	@BIN=SideStore.xcarchive/Products/Applications/SideStore.app/SideStore; \
+	 if ! command -v ldid >/dev/null 2>&1; then echo "WARN: no ldid on PATH -> skipping entitlement check"; exit 0; fi; \
+	 if ! ENT=$$(ldid -e "$$BIN" 2>/dev/null); then echo "FAIL: ldid -e cannot read $$BIN"; exit 1; fi; \
+	 echo "$$ENT" | grep -q 'group.com.SideStore.SideStore' || { echo "FAIL: SideStore 主程序缺少 com.apple.security.application-groups（make fakesign 没生效？）"; exit 1; }; \
+	 echo "$$ENT" | grep -q 'get-task-allow' || { echo "FAIL: SideStore 主程序缺少 get-task-allow"; exit 1; }; \
+	 echo "OK: SideStore.ipa entitlements verified (app group / get-task-allow)"
 
 # Global Variables
 
