@@ -195,7 +195,8 @@ public actor AnisetteConfigManager {
     public func reusableAdiBlob(for headers: AnisetteRequestHeaders) -> String? {
         guard let blob = anisetteAdiBlob, !blob.isEmpty else { return nil }
         let current = Self.identityDescriptor(of: headers)
-        guard let stored = adiDescriptor, stored == current else {
+        let stored = adiDescriptor
+        guard stored == current else {
             debugLog("[Anisette] adi.pb 的设备描述与当前配置不符（旧: \(stored ?? "<无记录>") / 新: \(current)）→ 丢弃旧身份，重新 provision")
             anisetteAdiBlob = nil
             adiDescriptor = nil
@@ -204,7 +205,7 @@ public actor AnisetteConfigManager {
         return blob
     }
 
-    public func saveAdiBlob(_ blob: Qchqhy, for headers: AnisetteRequestHeaders) {
+    public func saveAdiBlob(_ blob: String, for headers: AnisetteRequestHeaders) {
         anisetteAdiBlob = blob
         adiDescriptor = Self.identityDescriptor(of: headers)
     }
