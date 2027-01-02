@@ -169,13 +169,15 @@ test:
 
 # Overrides (will inherit from env if set already)
 BUILD_CONFIG ?= Release
+BUILD_SDK ?= iphoneos
+SIMULATOR_DESTINATION ?= platform=iOS Simulator,name=iPhone 17 Pro,OS=26.0
 MARKETING_VERSION ?= 
 BUNDLE_ID_SUFFIX ?= 
 # Common build settings for xcodebuild
 COMMON_BUILD_SETTINGS = \
 	-project AltStore.xcodeproj \
 	-scheme SideStore \
-	-sdk iphoneos \
+	-sdk $(BUILD_SDK) \
 	-configuration $(BUILD_CONFIG) \
 	CODE_SIGNING_REQUIRED=NO \
 	AD_HOC_CODE_SIGNING_ALLOWED=YES \
@@ -197,7 +199,7 @@ build:
 	@echo ">>>>>>>>> BUILD_CONFIG is set to '$(BUILD_CONFIG)', Building for $(BUILD_CONFIG) mode! <<<<<<<<<<"
 	@echo ""
 	@xcodebuild archive -archivePath ./SideStore \
-		$(COMMON_BUILD_SETTINGS)
+		$(COMMON_BUILD_SETTINGS) $(XCODEBUILD_FLAGS)
 
 build-and-test:
 	@rm -rf build/tests/test-results.xcresult
@@ -205,7 +207,7 @@ build-and-test:
 	@echo ""
 	@echo "Performing a build and running tests..."
 	@xcodebuild test \
-		-destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.0' \
+		-destination '$(SIMULATOR_DESTINATION)' \
 		-resultBundlePath build/tests/test-results.xcresult \
     	-enableCodeCoverage YES \
 		$(COMMON_BUILD_SETTINGS)
@@ -217,7 +219,7 @@ build-tests:
 	@echo "Performing a build-for-testing..."
 	@xcodebuild build-for-testing \
     	-enableCodeCoverage YES \
-		-destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.0' \
+		-destination '$(SIMULATOR_DESTINATION)' \
 		$(COMMON_BUILD_SETTINGS)
 
 run-tests:
@@ -228,7 +230,7 @@ run-tests:
 	@xcodebuild test-without-building \
     	-enableCodeCoverage YES \
 		-resultBundlePath build/tests/test-results.xcresult \
-		-destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.0' \
+		-destination '$(SIMULATOR_DESTINATION)' \
 		$(COMMON_BUILD_SETTINGS)
 
 boot-sim-async:
@@ -262,10 +264,8 @@ fakesign-sidebackup:
 	@echo "fake-signing sidebackup even though it will get resigned, only to retain its entitlements (appGroups)"
 	unzip -q -o SideStore.xcarchive/Products/Applications/SideStore.app/SideBackup.ipa -d SideStore.xcarchive/Products/Applications/SideStore.app/
 	ldid -SSideBackup/SideBackup.entitlements SideStore.xcarchive/Products/Applications/SideStore.app/Payload/SideBackup.app/SideBackup
-	pushd "SideStore.xcarchive/Products/Applications/SideStore.app/"  > /dev/null; \
-	rm -f     SideBackup.ipa; \
-	zip -r SideBackup.ipa Payload; \
-	popd  > /dev/null
+	cd SideStore.xcarchive/Products/Applications/SideStore.app && \
+		rm -f SideBackup.ipa && zip -r SideBackup.ipa Payload
 	@rm -rf SideStore.xcarchive/Products/Applications/SideStore.app/Payload
 
 fakesign: fakesign-apps fakesign-sidebackup				
@@ -275,7 +275,7 @@ ipa:
 	@echo ''
 	@echo "fake-signing sidestore"
 	mkdir -p Payload/SideStore.app
-	cp -R SideStore.xcarchive/Products/Applications/SideStore.app/ Payload/SideStore.app/
+	cp -R SideStore.xcarchive/Products/Applications/SideStore.app/. Payload/SideStore.app/
 	rm -f     SideStore.ipa
 	zip -r SideStore.ipa Payload
 	rm -rf Payload*/
