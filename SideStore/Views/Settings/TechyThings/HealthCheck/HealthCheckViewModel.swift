@@ -30,6 +30,12 @@ final class HealthCheckViewModel: ObservableObject {
     @Published var isWiredSatisfied = false
     @Published var isUsbSatisfied = false
     @Published var isBridgeSatisfied = false
+    // fork: 与 ConnectionConfig.selfLockdownEndpoint / probeLockdownPort 保持同一组常量，
+    //       否则"健康检查探到的"和"实际建连用的"不是同一个东西。
+    private static let lockdownPort: UInt16 = 62078
+    private static let pingTimeout: TimeInterval = 1.2
+    private static let v4MappedPrefix = "::ffff:"
+
     @Published var connectionMode: DeviceConnectionMode = .localVPN
     @Published var isUTunAvailable = false
     @Published var isIKEv2IPSecAvailable = false
@@ -45,6 +51,9 @@ final class HealthCheckViewModel: ObservableObject {
     
     @Published var activeProtocol = ""
     @Published var isPingSuccessful = false
+    // fork: 让人看得出这行到底在探哪个地址、用什么方法（以前只显示 Reachable/Unreachable）
+    @Published var pingTarget = ""
+    @Published var pingMethod = ""
     
     @Published var isDDIMounted = false
     @Published var isPairingFileVerified = false
@@ -79,6 +88,8 @@ final class HealthCheckViewModel: ObservableObject {
         let remoteReachable: Bool
         let protocolStr: String
         let pingSuccess: Bool
+        let pingTarget: String
+        let pingMethod: String
         let ddi: Bool
         let pairingVerified: Bool
         let isRpPairing: Bool
@@ -116,8 +127,35 @@ final class HealthCheckViewModel: ObservableObject {
             protocolStr = "Unknown"
         }
         
-        let targetIp = mode == .localVPN ? (overrideTunnelPeerEffective ? overrideTunnelPeerIp : (ConnectionConfig.shared.tunnelPeerIp ?? "")) : remoteServerIp
-        let pingSuccess = !targetIp.isEmpty && minimuxer.core.testDeviceConnection(ifaddr: targetIp)
+        // fork: self-direct（本机直连）并不是一种 mode —— 它是 remoteServer + useSelfDirect，
+        //       真正拿去建连的 endpoint 来自 effectiveRemoteServerIp。原先这里只读 remoteServerIp
+        //       （未填时是 AppConstants.Connection.defaultRemoteServerIP = 10.7.0.1），于是换一张网
+        //       这行必然显示 Unreachable，而它跟刷新成不成功毫无关系（同一时刻 Connection 页的
+        //       Reachable 还是绿的）。现在按"实际生效的 endpoint"判定，并且 self-direct 复用与
+        //       建连相同的 lo0-bind 探测，避免探测方法不同得出互相矛盾的结论。
+        let useSelfDirect = ConnectionConfig.shared.useSelfDirect && !ConnectionConfig.shared.useLocalVPN
+        let pingTargetRaw = mode == .localVPN
+            ? (overrideTunnelPeerEffective ? overrideTunnelPeerIp : (ConnectionConfig.shared.tunnelPeerIp ?? ""))
+            : ConnectionConfig.shared.effectiveRemoteServerIp
+        // probeLockdownPort / testDeviceConnection 收的是裸 IPv4，这里去掉 "::ffff:" 前缀
+        let pingTarget = pingTargetRaw.hasPrefix(Self.v4MappedPrefix)
+            ? String(pingTargetRaw.dropFirst(Self.v4MappedPrefix.count))
+            : pingTargetRaw
+
+        let pingMethod: String
+        let pingSuccess: Bool
+        if pingTarget.isEmpty {
+            pingMethod = "no endpoint"
+            pingSuccess = false
+        } else if mode == .localVPN || !useSelfDirect {
+            pingMethod = "testTCP"
+            pingSuccess = minimuxer.core.testDeviceConnection(ifaddr: pingTarget)
+        } else {
+            pingMethod = "lo0-bind"
+            pingSuccess = ConnectionConfig.probeLockdownPort(ip: pingTarget,
+                                                             port: Self.lockdownPort,
+                                                             timeout: Self.pingTimeout)
+        }
         
         let ddi = (try? await minimuxer.core.isDDIMounted()) ?? false
         let pairingVerified = (try? await fetchUDID(forceLive: true)) != nil
@@ -133,6 +171,7 @@ final class HealthCheckViewModel: ObservableObject {
             overrideTunnelPeerIp: overrideTunnelPeerIp, overrideTunnelPeerEffective: overrideTunnelPeerEffective,
             remoteServerIp: remoteServerIp, remotePeerIp: remotePeerIp, remoteReachable: remoteReachable,
             protocolStr: protocolStr, pingSuccess: pingSuccess,
+            pingTarget: pingTarget, pingMethod: pingMethod,
             ddi: ddi, pairingVerified: pairingVerified, isRpPairing: isRpPairing, isPairingLoaded: isPairingLoaded,
             readyResult: readyResult, scanned: scanned
         )
@@ -262,6 +301,8 @@ final class HealthCheckViewModel: ObservableObject {
         
         self.activeProtocol = metrics.protocolStr
         self.isPingSuccessful = metrics.pingSuccess
+        self.pingTarget = metrics.pingTarget
+        self.pingMethod = metrics.pingMethod
         
         self.isDDIMounted = metrics.ddi
         self.isPairingFileVerified = metrics.pairingVerified

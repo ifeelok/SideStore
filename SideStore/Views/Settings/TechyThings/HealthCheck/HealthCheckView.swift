@@ -81,7 +81,10 @@ struct HealthCheckView: View {
                 
                 DependencyRow(
                     title: "Device Reachability (Ping)",
-                    subtitle: viewModel.pingSatisfied == nil ? "Unknown" : (viewModel.isPingSuccessful ? "Reachable" : "Unreachable"),
+                    subtitle: (viewModel.pingSatisfied == nil ? "Unknown" : (viewModel.isPingSuccessful ? "Reachable" : "Unreachable"))
+                        // fork: 标出实际探测的地址与方法（self-direct 走 lo0-bind:<ip>:62078），
+                        //       否则"红/绿"无法判断它探的是不是建连真正用的 endpoint。
+                        + (viewModel.pingTarget.isEmpty ? "" : " · \(viewModel.pingTarget) via \(viewModel.pingMethod)"),
                     isSatisfied: viewModel.pingSatisfied
                 )
                 
