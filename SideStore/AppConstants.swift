@@ -44,7 +44,11 @@ public enum AppConstants {
         // 并且 releaseChannels 只有 nightly 一轨，所以设置里 Enable Beta Updates + Beta Track=nightly
         // 选的就是它。
         // 注意：Source.altStoreSourceURL 取的是 sideStoreCommunitySourceURL，改这里等于把内置那张
-        // "SideStore" 源表整个换掉。
+        //       "SideStore" 源表整个换掉。
+        // ⚠️ 但在二合一里这条会被遮蔽：LiveContainer 的 SideStoreSupport/SideStoreHooks.m 用
+        //       method_setImplementation 直接替换了 Source.altStoreSourceURL（原值硬编码上游
+        //       LiveContainer/LiveContainer 的 apps_ss_lc.json）。所以内置源要改必须改那个 hook
+        //       （已改为同一个 apps_hb.json）。这里保留改动，是为了 SideStore 单独安装时使用。
         public static let defaultSourcesURL           = URL(string: "https://github.com/ifeelok/LiveContainer/releases/download/1.0/default-sources.json")!
         public static let sideStoreCommunitySourceURL = URL(string: "https://github.com/ifeelok/LiveContainer/releases/download/1.0/apps_hb.json")!
         public static let sideStoreFallbackIconURL    = URL(string: "https://sidestore.io/apps-v2.json/apps/sidestore/icon.png")!
