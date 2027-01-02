@@ -41,14 +41,14 @@ public extension Bundle
         //       （swizzleClassMethod(NSBundle.activeBundle)），所以设置页只显示 LC 的
         //       "Version 3.8.19 (3.8.19-hb+self)"，看不到 SideStore 自己的构建号；而底部那行
         //       同时带 LC + SS 版本的水印也已经默认关闭（LC dd3ddc4）。
-        //       这里用"本二进制所在 bundle"取 SideStore 的版本，形如 0.7.0-20270102.1+456a44c。
+        //       这里用"本二进制所在 bundle"取 SideStore 的版本，形如 0.7.0-20270102.1+456a44c
+        //       （我们的 nightly 把日期和 commit 都编进 CFBundleShortVersionString 了）。
+        //       不再拼 CFBundleVersion：仓库里它是写死的 "0700"，跟构建无关，纯噪音。
         //       取不到时返回 nil，由调用方决定不显示这一行。
         public static let sideStoreBundleVersion: String? = {
             let info = Bundle(for: SideStoreBundleToken.self).infoDictionary
             guard let version = info?["CFBundleShortVersionString"] as? String, !version.isEmpty else { return nil }
-            let build = info?["CFBundleVersion"] as? String
-            let buildSuffix = (build != nil && build != version) ? " (\(build!))" : ""
-            return "SideStore \(version)\(buildSuffix)"
+            return "SideStore \(version)"
         }()
         public static let activeBundleIdentifier: String = activeBundle.bundleIdentifier!
         public static let storeAppBundleIdentifier = Bundle.storeAppBundleIdentifier
