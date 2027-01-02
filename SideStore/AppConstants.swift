@@ -37,8 +37,16 @@ public enum AppConstants {
     
     public enum Sources {
         public static let fetchTimeout: TimeInterval  = 3.0
-        public static let defaultSourcesURL           = URL(string: "https://sidestore.io/default-sources")!
-        public static let sideStoreCommunitySourceURL = URL(string: "https://sidestore.io/apps-v2.json/")!
+        // fork: 默认 App 源指向我们自己的仓库（release 1.0 里的 default-sources.json / apps_hb.json），
+        // 不再依赖 sidestore.io —— 那条在部分网络下会超时（日志里的
+        // "Failed to update known sources: The request timed out."）。
+        // apps_hb.json 里只有一个 App：LiveContainer+SideStore（3.8.19，downloadURL 指向 nightly 资产），
+        // 并且 releaseChannels 只有 nightly 一轨，所以设置里 Enable Beta Updates + Beta Track=nightly
+        // 选的就是它。
+        // 注意：Source.altStoreSourceURL 取的是 sideStoreCommunitySourceURL，改这里等于把内置那张
+        // "SideStore" 源表整个换掉。
+        public static let defaultSourcesURL           = URL(string: "https://github.com/ifeelok/LiveContainer/releases/download/1.0/default-sources.json")!
+        public static let sideStoreCommunitySourceURL = URL(string: "https://github.com/ifeelok/LiveContainer/releases/download/1.0/apps_hb.json")!
         public static let sideStoreFallbackIconURL    = URL(string: "https://sidestore.io/apps-v2.json/apps/sidestore/icon.png")!
         public static let sideStoreWebsite            = URL(string: "https://sidestore.io")!
     }
