@@ -307,16 +307,17 @@ private extension SignInOperation {
                     otherTeam.isActiveTeam = false
                 }
 
-                let isSparseRestorePatched   = ProcessInfo().sparseRestorePatched
-                let isAppLimitDisabled       = UserDefaults.standard.isAppLimitDisabled
-
+                // fork: 上游这里是 XOR —— 在 SparseRestore 已修补的设备（iOS 27）上，"打开
+                // 3 App Limit 开关"反而什么都不设（= 完全不限），"关掉"才设 3，语义与系统版本
+                // 绑定且和开关名字相反，于是登录一次就把设置里拨好的值冲掉。本 fork 统一为：
+                //     free 账号 -> activeAppsLimit = 开关关 ? 3 : 10
+                // 10 就是服务端真正的硬顶（Team.maximumFreeAppIDs）；名额本身的解除由外部
+                // lara-f2 删 installd 的 validatedByFreeProfile xattr 完成，这里只保证
+                // SideStore 不会再自己把第 4~10 个 App 标成 inactive 而退出续签队列
+                // （AppManager.swift:94 与 InstalledApp.swift:391/431 都按 isActive 过滤）。
                 UserDefaults.standard.activeAppsLimit = nil
                 if team.type == .free {
-                    if !isAppLimitDisabled && isSparseRestorePatched ||
-                        isAppLimitDisabled && !isSparseRestorePatched 
-                    {
-                        UserDefaults.standard.activeAppsLimit = InstalledApp.freeAccountActiveAppsLimit
-                    }
+                    UserDefaults.standard.activeAppsLimit = InstalledApp.freeAccountActiveAppsLimit
                 }
             }
             

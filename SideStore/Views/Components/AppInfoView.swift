@@ -114,6 +114,19 @@ struct AppInfoView: View {
                 // Metadata Section
                 Section(header: Text("General Metadata")) {
                     InfoRow(label: "Status", value: installedApp.isActive ? "Active" : "Inactive", valueColor: installedApp.isActive ? .green : .red)
+                    // fork: inactive 的 App 会被续签队列的谓词过滤掉（InstalledApp.swift:391/431、
+                    // AppManager.swift:94），到期直接掉签，而上游这里只有一个红色的 Inactive，
+                    // 既不说是为什么，也不说怎么办。把原因、当前上限和解法写明。
+                    if !installedApp.isActive {
+                        InfoRow(
+                            label: "Not refreshed",
+                            value: UserDefaults.standard.activeAppsLimit.map {
+                                "Excluded from refresh because the free-profile active-app limit (\($0)) is full. "
+                                + "If you removed installd's validatedByFreeProfile marker (lara-f2 3-app bypass), "
+                                + "turn on Settings > Disable 3 App Limit to raise it to 10; otherwise deactivate another app first."
+                            } ?? "Excluded from refresh: no active-app limit is recorded. Sign in again to recompute it.",
+                            valueColor: .orange)
+                    }
                     InfoRow(label: "Version", value: installedApp.localizedVersion)
                     if let team = installedApp.team {
                         InfoRow(label: "Team Name", value: team.name)

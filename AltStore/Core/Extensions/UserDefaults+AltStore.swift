@@ -596,13 +596,18 @@ public extension UserDefaults
         
         UserDefaults.standard.register(defaults: defaults)
         
-        // MDC is unsupported and spareRestore is patched
-        if !isMacDirtyCowSupported && ProcessInfo().sparseRestorePatched
-        {
-            // Disable isAppLimitDisabled if running iOS version that doesn't support MacDirtyCow.
-            UserDefaults.standard.isAppLimitDisabled = false
-        }
+        // fork: 上游会在 MDC 不可用且 SparseRestore 已修补时，把 isAppLimitDisabled 强制关回
+        // false。我们这条路线不依赖 MDC/SparseRestore —— 3-app 名额是由外部 lara-f2 删除
+        // installd 写的 com.apple.installd.validatedByFreeProfile xattr 来解除的。在 iOS 27 上
+        // 那段强制回写会让用户开关永远拨不动（配合 SignInOperation 的 XOR 条件，结果就是
+        // 名额恒为 3，第 4 个 App 被标成 inactive 后静默退出续签队列、7 天后掉签且毫无提示）。
+        // 因此这里不再回写，改用下面的 hbAppLimitToggleAvailable 表达"这个 fork 允许拨"。
     }
+
+    /// fork: 本 fork 里 3 App Limit 开关始终允许拨动 —— 解除名额的能力来自外部内核 bypass
+    /// （lara-f2 / Gnoix ThreeAppBypassPlugin），与 MacDirtyCow / SparseRestore 无关。
+    /// 上游那两条判据仍然保留在下面这些使用点里做参考。
+    @objc var hbAppLimitToggleAvailable: Bool { true }
     
     static func enableGlobalLogging() {
         let setAnySelector = #selector(UserDefaults.set(_:forKey:) as (UserDefaults) -> (Any?, String) -> Void)

@@ -49,7 +49,9 @@ extension SettingsViewController
             var c: [AppRefreshRow] = [.backgroundRefresh, .noIdleTimeout, .addToSiri]
 
             // conditional entries go at the last to preserve ordering
+            // fork: hbAppLimitToggleAvailable 让这一行在 iOS 27 上也可见（上游判据保留）
             if UserDefaults.standard.isCowExploitSupported || !ProcessInfo().sparseRestorePatched
+                || UserDefaults.standard.hbAppLimitToggleAvailable
             {
                 c.append(.disableAppLimit)
             }
@@ -689,16 +691,19 @@ private extension SettingsViewController
     }
     
     @IBAction func toggleDisableAppLimit(_ sender: UISwitch) {
-        if UserDefaults.standard.isCowExploitSupported || !ProcessInfo().sparseRestorePatched {
+        // fork: 上游只允许 MDC 可用或 SparseRestore 未修补时拨这个开关；我们的名额是靠
+        // lara-f2 删 xattr 解除的，与这两者无关，所以额外允许（hbAppLimitToggleAvailable）。
+        if UserDefaults.standard.isCowExploitSupported || !ProcessInfo().sparseRestorePatched
+            || UserDefaults.standard.hbAppLimitToggleAvailable {
             // accept state change only when valid
             UserDefaults.standard.isAppLimitDisabled = sender.isOn
             
             // TODO: Here we force reload the activeAppsLimit after detecting change in isAppLimitDisabled
             //       Why do we need to do this, once identified if this is intentional and working as expected, remove this todo
-            if UserDefaults.standard.activeAppsLimit != nil
-            {
-                UserDefaults.standard.activeAppsLimit = InstalledApp.freeAccountActiveAppsLimit
-            }
+            // fork: 去掉 "只在已有值时才重算" 的判断。iOS 27 上上游那条 XOR 会把
+            //       activeAppsLimit 留在 nil，于是这个分支永远不执行，开关拨了也不算数。
+            //       现在无论之前是什么值，都按当前开关重算：关 -> 3，开 -> 10。
+            UserDefaults.standard.activeAppsLimit = InstalledApp.freeAccountActiveAppsLimit
         }
     }
     

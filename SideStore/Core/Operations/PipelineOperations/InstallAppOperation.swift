@@ -376,7 +376,15 @@ final class InstallAppOperation: BasePipelineOperation<InstallAppOperationContex
                     installedApp.isActive = true
                     activeApps.append(installedApp)
                 } else {
+                    // fork: 这里以前是静默的 —— 被置为 inactive 的 App 之后不会进
+                    // fetchAppsForRefreshingAll / fetchAppsForBackgroundRefresh（谓词要求
+                    // isActive == YES），于是它在到期日掉签，而用户在界面上看不到任何原因。
                     installedApp.isActive = false
+                    debugLog("[InstallAppOperation] INACTIVE \(installedApp.bundleIdentifier): "
+                             + "used \(activeAppsCount)/limit \(sideloadedAppsLimit), needs \(installedApp.requiredActiveSlots) slot(s). "
+                             + "This app is excluded from refresh and will expire at \(installedApp.expirationDate). "
+                             + "If the free-profile xattr was cleared (lara-f2 3-app bypass), turn on "
+                             + "Settings > Disable 3 App Limit to raise the limit to 10.")
                 }
             }
         } else {
