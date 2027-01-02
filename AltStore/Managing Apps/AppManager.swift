@@ -159,6 +159,64 @@ final class AppManager: ObservableObject, @unchecked Sendable
         guard installedApp.requiredActiveSlots > availableActiveApps else { return nil }
         return activeApps.filter { $0.bundleIdentifier != StoreApp.altstoreAppID }
     }
+
+    /// fork: 按当前 `activeAppsLimit` 重新评估 free 账号 App 的激活标记。
+    ///
+    /// 为什么需要：上游只在**安装时**决定 `isActive`（`InstallAppOperation.updateActiveAppsStatus`），
+    /// 而这个 fork 里没有任何手动激活入口（`AppManager.activate(_:)` 全仓无调用者，
+    /// 搜到的 `.activate(` 都是 `NSLayoutConstraint.activate`）。所以曾被 3 个名额挡掉的 App，
+    /// 即便把上限提高到 10，也永远进不了续签队列 —— `InstalledApp.fetchAppsForRefreshingAll`
+    /// (:391) 与 `fetchAppsForBackgroundRefresh` (:431) 的谓词都要求 `isActive == YES`，
+    /// 用户只能靠重装恢复。拨动 3 App Limit 开关时调一次即可。
+    ///
+    /// 这里只改标记，不跑 `activate` 流水线：profile 会由下一次正常 refresh 重新取回
+    /// （refresh 管线本身包含 FetchProvisioningProfilesOperation → InstallProvisioningProfilesOperation）。
+    /// 计数口径与 `updateActiveAppsStatus` 保持一致：只算 free 团队、按 `requiredActiveSlots` 累加。
+    func reevaluateActiveAppFlags() async
+    {
+        guard let activeAppsLimit = UserDefaults.standard.activeAppsLimit else {
+            // 没有上限记录（付费团队 / 尚未登录）时不动任何标记，交给安装与登录流程
+            debugLog("[AppManager] reevaluateActiveAppFlags skipped: no activeAppsLimit set")
+            return
+        }
+
+        let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
+        await context.perform {
+            let fetchRequest = InstalledApp.activeAppsFetchRequest()
+            fetchRequest.includesPendingChanges = false
+            let activeApps = (try? context.fetch(fetchRequest)) ?? []
+
+            // 已被占用的名额（与安装时同一口径）
+            var used = activeApps
+                .filter { ($0.team?.type ?? .unknown) == .free }
+                .reduce(0) { $0 + $1.requiredActiveSlots }
+
+            let candidates = InstalledApp.all(in: context)
+                .filter { ($0.team?.type ?? .unknown) == .free }
+                .filter { !$0.isActive }
+                .filter { $0.bundleIdentifier != StoreApp.altstoreAppID }
+                .filter { !self.isActivelyManagingApp(withBundleID: $0.bundleIdentifier) }
+                .sorted { ($0.expirationDate, $0.name) < ($1.expirationDate, $1.name) }
+
+            var revived: [String] = []
+            for app in candidates
+            where app.requiredActiveSlots <= max(activeAppsLimit - used, 0) {
+                app.isActive = true
+                used += app.requiredActiveSlots
+                revived.append(app.bundleIdentifier)
+            }
+
+            guard !revived.isEmpty, context.hasChanges else { return }
+            do {
+                try context.save()
+                debugLog("[AppManager] reevaluateActiveAppFlags: limit=\(activeAppsLimit) used=\(used), "
+                         + "re-activated \(revived.count) app(s): \(revived.joined(separator: ", ")). "
+                         + "它们已回到续签队列，下一次刷新会重新拉取描述文件。")
+            } catch {
+                debugLog("[AppManager] reevaluateActiveAppFlags save FAILED: \(error.localizedDescription)")
+            }
+        }
+    }
     
     func clearAppCache(completion: @escaping (Result<Void, Error>) -> Void)
     {

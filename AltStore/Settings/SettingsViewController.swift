@@ -704,6 +704,11 @@ private extension SettingsViewController
             //       activeAppsLimit 留在 nil，于是这个分支永远不执行，开关拨了也不算数。
             //       现在无论之前是什么值，都按当前开关重算：关 -> 3，开 -> 10。
             UserDefaults.standard.activeAppsLimit = InstalledApp.freeAccountActiveAppsLimit
+
+            // fork: 光改上限不会救回"以前被挡掉"的 App —— 上游只在安装时写 isActive，
+            //       而续签队列按 isActive == YES 过滤。这里立刻按新上限重算一遍，
+            //       否则用户必须把每个 Inactive 的 App 重装一次。
+            Task { await AppManager.shared.reevaluateActiveAppFlags() }
         }
     }
     
