@@ -19,6 +19,11 @@ private extension Bundle {
     @objc dynamic static let appbundleIdentifier = "com.SideStore.SideStore"
 }
 
+// fork: 只用来定位"这段代码所在的二进制"的 bundle —— 在二合一里就是
+//       Payload/LiveContainer.app/Frameworks/SideStoreApp.framework，
+//       它的 Info.plist 保留了 SideStore 自己的 CFBundleShortVersionString / CFBundleVersion。
+private final class SideStoreBundleToken {}
+
 public extension Bundle
 {
     struct Info
@@ -30,6 +35,20 @@ public extension Bundle
             let version = (info?["CFBundleShortVersionString"] as? String) ?? "?.?.?"
             let build = (info?["CFBundleVersion"] as? String).map { " (\($0))" } ?? "(????)"
             return NSLocalizedString(String(format: "Version %@%@", version, build), comment: "SideStore Version")
+        }()
+
+        // fork: 二合一里 `Bundle.activeBundle` 被 LiveContainer 的 SideStoreHooks 换成宿主 bundle
+        //       （swizzleClassMethod(NSBundle.activeBundle)），所以设置页只显示 LC 的
+        //       "Version 3.8.19 (3.8.19-hb+self)"，看不到 SideStore 自己的构建号；而底部那行
+        //       同时带 LC + SS 版本的水印也已经默认关闭（LC dd3ddc4）。
+        //       这里用"本二进制所在 bundle"取 SideStore 的版本，形如 0.7.0-20270102.1+456a44c。
+        //       取不到时返回 nil，由调用方决定不显示这一行。
+        public static let sideStoreBundleVersion: String? = {
+            let info = Bundle(for: SideStoreBundleToken.self).infoDictionary
+            guard let version = info?["CFBundleShortVersionString"] as? String, !version.isEmpty else { return nil }
+            let build = info?["CFBundleVersion"] as? String
+            let buildSuffix = (build != nil && build != version) ? " (\(build!))" : ""
+            return "SideStore \(version)\(buildSuffix)"
         }()
         public static let activeBundleIdentifier: String = activeBundle.bundleIdentifier!
         public static let storeAppBundleIdentifier = Bundle.storeAppBundleIdentifier

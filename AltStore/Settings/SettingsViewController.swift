@@ -369,14 +369,33 @@ private extension SettingsViewController
         )
         
         fullString.append(appVersionAttr)
+
+        // fork: 二合一里 activeBundle 被 LiveContainer hook 成宿主 bundle，所以第一行显示的是
+        //       LC 的版本（3.8.19 / 3.8.19-hb+self），看不出 SideStore 自己是哪一版构建。
+        //       补一行 SideStore 的构建号（含 commit），取不到就不显示。
+        if let sideStoreVersion = Bundle.Info.sideStoreBundleVersion
+        {
+            let sideStoreVersionAttr = NSAttributedString(
+                string: "\n" + sideStoreVersion,
+                attributes: [
+                    .font: UIFont.systemFont(ofSize: 12),
+                    .foregroundColor: UIColor.white.withAlphaComponent(0.5),
+                    .paragraphStyle: paragraphStyle
+                ]
+            )
+            fullString.append(sideStoreVersionAttr)
+        }
+
         fullString.append(iosVersionAttr)
         return fullString
     }
     
     @objc private func copyVersionLabelTapped() {
         let appVersion = Bundle.Info.activeBundleVersion
+        // fork: 复制出去的文本也带上 SideStore 构建号，报问题时一眼能看出是哪一版
+        let sideStoreLine = Bundle.Info.sideStoreBundleVersion.map { "\n" + $0 } ?? ""
         let iosVersion = "iOS \(UIDevice.current.systemVersion) (\(ProcessInfo.processInfo.operatingSystemBuild))"
-        let fullText = "\(appVersion)\n\(iosVersion)"
+        let fullText = "\(appVersion)\(sideStoreLine)\n\(iosVersion)"
         #if !os(tvOS)
         UIPasteboard.general.string = fullText.hasPrefix("Version ") ? String(fullText.dropFirst("Version ".count)) : fullText
         #endif
